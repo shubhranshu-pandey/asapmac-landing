@@ -421,7 +421,7 @@ function App() {
       </main>
       <footer>
         <Brand />
-        <span>A community page for ASAP by Samrat Patel and contributors.</span>
+        <span>ASAP by Samrat Patel, Shubhranshu Pandey, and contributors.</span>
         <a href={repo}>Source code</a>
         <a href={repo + "/releases"}>Releases</a>
         <a href={repo + "/issues"}>Support</a>

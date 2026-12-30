@@ -2,6 +2,8 @@
 
 [Visit the live site](https://asap-for-mac.tallcob2048.chatgpt.site)
 
+ASAP by Samrat Patel, Shubhranshu Pandey, and contributors.
+
 Community landing page for [ASAP](https://github.com/samrat2825/asapmac), built with React and Vite. The interactive preview simulates trackpad controls entirely in the browser.
 
 ## Development
