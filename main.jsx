@@ -2,19 +2,16 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Github,
-  Sun,
-  Volume2,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
   Play,
   Pause,
   SkipBack,
   SkipForward,
   PenTool,
   Timer,
-  Music2,
   ScanFace,
-  Camera,
-  NotebookText,
-  Gamepad2,
   Plus,
   Minus,
   Command,
@@ -29,6 +26,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/caveat";
 import { repo, current, fallback } from "./release";
 import "./style.css";
+import { Features, Icon, shelf } from "./Features";
 
 function Download({ release }) {
   return (
@@ -61,6 +59,7 @@ function Header() {
       <Brand />
       <nav className={open ? "open" : ""} onClick={() => set(false)}>
         <a href="#how">How it works</a>
+        <a href="#features">Features</a>
         <a href="#gestures">Gestures</a>
         <a href="#faq">FAQ</a>
       </nav>
@@ -78,21 +77,63 @@ function Header() {
     </header>
   );
 }
-const shelf = [
-  [Timer, "Timer", "Start a countdown from the shelf."],
-  [Music2, "Music Cards", "Flip through album covers and skip tracks."],
-  [ScanFace, "Mirror", "Check your camera before a call."],
-  [Gamepad2, "ASAP Run", "Jump over obstacles in a quick game."],
-  [NotebookText, "Deck Notes", "Keep your talking points close."],
-  [Camera, "Screenshot", "Capture your screen with a click."],
-];
-function Slider({ name, Icon, initial }) {
+function ShelfPreview({ item, close }) {
+  const [id, name, , body, preview] = item;
+  const [seconds, tick] = useState(null);
+  const [done, toggle] = useState(false);
+  const exit = useRef(null);
+  useEffect(() => {
+    exit.current?.focus({ preventScroll: true });
+  }, [name]);
+  useEffect(() => {
+    if (!seconds) return;
+    const t = setTimeout(() => tick(seconds - 1), 1000);
+    return () => clearTimeout(t);
+  }, [seconds]);
+  return (
+    <div className="featureFace" role="group" aria-label={name + " preview"}>
+      <button ref={exit} aria-label="Back to pad" onClick={close}>
+        <X />
+      </button>
+      <Icon id={id} />
+      <strong>{name}</strong>
+      {name === "Timer" ? (
+        seconds === null ? (
+          <div className="presets">
+            {[15, 25, 40].map((m) => (
+              <button key={m} onClick={() => tick(m * 60)}>
+                {m} min
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button onClick={() => tick(null)}>
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} ·
+            Reset
+          </button>
+        )
+      ) : name === "My Tasks" ? (
+        <button aria-pressed={done} onClick={() => toggle(!done)}>
+          {done ? "✓ Done" : "○ Try the trackpad"}
+        </button>
+      ) : name === "Breathing" ? (
+        <div className="breath" />
+      ) : null}
+      <p>{body}</p>
+      {name === "ASAP Chat" && (
+        <small>Apple silicon · macOS 26+ · Apple Intelligence on</small>
+      )}
+      {preview && <small>Preview · {preview}</small>}
+    </div>
+  );
+}
+function Slider({ name, initial }) {
   const [v, set] = useState(initial);
   return (
     <div className="slider">
       <i style={{ height: v + "%" }} />
       <span>
-        <Icon />
+        <Icon id={name} />
         {v}%
       </span>
       <input
@@ -122,6 +163,8 @@ function Sketch({ reset }) {
       viewBox="0 0 300 136"
       preserveAspectRatio="none"
       aria-label="Practice drawing here"
+      onPointerUp={() => set([])}
+      onPointerCancel={() => set([])}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         set([point(e)]);
@@ -134,17 +177,15 @@ function Sketch({ reset }) {
       }}
     >
       <path
-        d={
-          points.length
-            ? "M" + points.map((p) => p.join(" ")).join(" L")
-            : "M58 97C100 41 180 3 167 46S97 131 99 89C100 67 164 61 185 76S225 90 246 47"
-        }
+        d={points.length ? "M" + points.map((p) => p.join(" ")).join(" L") : ""}
       />
-      <circle
-        cx={points.at(-1)?.[0] ?? 246}
-        cy={points.at(-1)?.[1] ?? 47}
-        r="6"
-      />
+      {!!points.length && (
+        <circle
+          cx={points.at(-1)?.[0] ?? 246}
+          cy={points.at(-1)?.[1] ?? 47}
+          r="6"
+        />
+      )}
     </svg>
   );
 }
@@ -152,7 +193,28 @@ function Pad() {
   const [msg, set] = useState(""),
     [play, setPlay] = useState(false),
     [reset, clear] = useState(0);
-  const timer = useRef();
+  const timer = useRef(),
+    rail = useRef(),
+    sound = useRef();
+  const [active, select] = useState(null),
+    [bounds, setBounds] = useState([true, false]);
+  function sync() {
+    const e = rail.current;
+    setBounds([
+      e.scrollLeft < 2,
+      e.scrollLeft + e.clientWidth >= e.scrollWidth - 2,
+    ]);
+  }
+  function move(n) {
+    rail.current.scrollBy({ left: n * rail.current.clientWidth * 0.916 });
+  }
+  function close() {
+    rail.current.children[shelf.indexOf(active)]?.focus({
+      preventScroll: true,
+    });
+    select(null);
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
   function flash(text) {
     clearTimeout(timer.current);
     set(text);
@@ -186,37 +248,84 @@ function Pad() {
           <path d="M3 4Q26 57 107 43M91 34L109 43 94 56" />
         </svg>
       </aside>
-      <div className="glass">
-        <div className="shelf">
-          {shelf.map(([I, title, info]) => (
-            <button key={title} onClick={() => flash(info)}>
-              <I />
-              {title}
+      <div
+        className="glass"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && active) close();
+        }}
+      >
+        <button
+          className="pet"
+          aria-label="Greet Mr. ASAP"
+          onClick={() => {
+            flash("Hi there!");
+            sound.current.currentTime = 0;
+            sound.current.play().catch(() => {});
+          }}
+        >
+          <img src="./pad/mascot.svg" alt="" />
+        </button>
+        <audio ref={sound} preload="none" src="./pad/asap.wav" />
+        <div
+          className="shelf"
+          ref={rail}
+          onScroll={sync}
+          aria-label="Tool shelf"
+          role="group"
+        >
+          {shelf.map((item) => (
+            <button
+              key={item[1]}
+              aria-pressed={item === active}
+              onClick={(e) => {
+                set("");
+                e.currentTarget.scrollIntoView({
+                  block: "nearest",
+                  inline: "nearest",
+                });
+                select(item === active ? null : item);
+              }}
+            >
+              <Icon id={item[0]} />
+              {item[1]}
             </button>
           ))}
-          <button
-            className="pet"
-            aria-label="Greet Mr. ASAP"
-            onClick={() => flash("Hi there!")}
-          >
-            <img src="./asap.svg" alt="" />
-          </button>
         </div>
-        <div className="panel">
-          <Slider name="brightness" initial={62} Icon={Sun} />
+        {active ? (
+          <ShelfPreview key={active[1]} item={active} close={close} />
+        ) : null}
+        <div className="panel" style={{ display: active ? "none" : "flex" }}>
+          <Slider name="brightness" initial={62} />
           <div className="center">
             <div className="row">
               {buttons.map(([I, t, action]) => (
                 <button key={t} onClick={action}>
-                  <I />
+                  <Icon id={t.toLowerCase()} />
                   {t}
                 </button>
               ))}
             </div>
             <Sketch reset={reset} />
           </div>
-          <Slider name="volume" initial={38} Icon={Volume2} />
+          <Slider name="volume" initial={38} />
         </div>
+      </div>
+      <div className="railnav">
+        <button
+          disabled={bounds[0]}
+          aria-label="Previous shelf tools"
+          onClick={() => move(-1)}
+        >
+          <ChevronLeft />
+        </button>
+        <span>Scroll the shelf</span>
+        <button
+          disabled={bounds[1]}
+          aria-label="Next shelf tools"
+          onClick={() => move(1)}
+        >
+          <ChevronRight />
+        </button>
       </div>
       <div role="status" className={msg ? "tip active" : "tip"}>
         {msg}
@@ -242,6 +351,13 @@ const steps = [
   ],
 ];
 const shapes = [
+  [
+    "Z",
+    "ASAP Chat",
+    MessageCircle,
+    "Ask Apple Intelligence a question offline. On Macs without the model, Z starts ASAP Run.",
+    "M65 44H205L65 170H205",
+  ],
   [
     "✓",
     "My Tasks",
@@ -286,8 +402,9 @@ function Gestures() {
       <div className="copy">
         <h2>Draw a shortcut.</h2>
         <p>
-          Press Right ⌘ + Right ⌥ and trace a shape with one finger. Press Esc
-          to leave gesture mode. Teach ASAP your own shapes in Settings.
+          In the latest source preview, press Right ⌘ + Right ⌥ and trace a
+          shape with one finger. Press Esc to leave gesture mode. Teach ASAP
+          your own shapes in Settings.
         </p>
         <div className="choices">
           {shapes.map(([sign, label], i) => (
@@ -318,7 +435,7 @@ function Gestures() {
 const questions = [
   [
     "Which Macs can run ASAP?",
-    "ASAP targets macOS 14 Sonoma or later. It’s designed around a Mac trackpad. Some extras, including the on-device chat, require a newer Mac and macOS version.",
+    "ASAP targets macOS 14 Sonoma or later. It’s designed around a Mac trackpad. ASAP Chat requires an Apple silicon Mac running macOS 26 or later, with Apple Intelligence enabled and the model available.",
   ],
   [
     "How do I install it?",
@@ -393,10 +510,11 @@ function App() {
               ))}
             </div>
             <small>
-              The preview above simulates the controls. It won’t change your
-              Mac’s settings.
+              This browser demo shows the latest source layout. It won’t change
+              your Mac’s settings. The download is the latest stable release.
             </small>
           </section>
+          <Features />
           <Gestures />
           <section id="faq">
             <h2>Questions?</h2>
